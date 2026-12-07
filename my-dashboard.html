@@ -1,0 +1,11 @@
+<!doctype html><html lang="en" class="h-full"><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<title>My Dashboard · PoultryBook</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="/css/app.css"/>
+<link rel="manifest" href="/manifest.webmanifest"/><meta name="theme-color" content="#1b6b3a"/><link rel="icon" href="/favicon.png"/><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"/>
+</head><body class="flex h-full min-h-dvh items-center justify-center bg-page font-sans text-ink">
+<div class="relative h-full max-h-[840px] min-h-0 w-full max-w-[420px] overflow-hidden rounded-[20px] border border-edge bg-card max-[440px]:max-h-none max-[440px]:rounded-none max-[440px]:border-0">
+<main class="absolute inset-0 flex flex-col overflow-y-auto px-[22px] pb-[calc(24px+env(safe-area-inset-bottom,0px))] pt-[calc(22px+env(safe-area-inset-top,0px))]">
+<div class="text-sm text-muted"><span id="hi">Hello</span> 👋</div><h1 id="who" class="text-[22px] font-bold">Attendant</h1><p class="mt-1 text-xs text-muted"><span class="badge bg-mint text-brand">Attendant</span> <span id="farm"></span> <span id="lid" class="font-mono"></span></p><a href="/daily-log" class="btn mt-5">＋ Log today’s entry</a><p class="mt-2 text-center text-xs text-muted">Eggs, feed, water and mortality for the farm’s flocks</p><a href="/log-history" class="btn-o mt-3 !h-10 !text-xs">My recent entries (edit within 24 hours)</a><a id="vaxLink" href="/vaccination" class="btn-o mt-2.5 !h-10 !text-xs">💉 Vaccinations</a><h2 class="mb-2 mt-5 font-bold">Flocks on this farm</h2><div class="er" id="err"></div><div id="list"><p class="text-center text-sm text-muted">Loading…</p></div>
+</main></div><script type="module" src="/js/my-dashboard.js"></script></body></html>

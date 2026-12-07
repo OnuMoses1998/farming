@@ -1,0 +1,11 @@
+<!doctype html><html lang="en" class="h-full"><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<title>Alerts · PoultryBook</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="/css/app.css"/>
+<link rel="manifest" href="/manifest.webmanifest"/><meta name="theme-color" content="#1b6b3a"/><link rel="icon" href="/favicon.png"/><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"/>
+</head><body class="flex h-full min-h-dvh items-center justify-center bg-page font-sans text-ink">
+<div class="relative h-full max-h-[840px] min-h-0 w-full max-w-[420px] overflow-hidden rounded-[20px] border border-edge bg-card max-[440px]:max-h-none max-[440px]:rounded-none max-[440px]:border-0">
+<main class="absolute inset-0 flex flex-col overflow-y-auto px-[22px] pb-[calc(24px+env(safe-area-inset-bottom,0px))] pt-[calc(22px+env(safe-area-inset-top,0px))]">
+<div class="flex justify-end text-lg"><span>🔔</span></div><h1 class="mt-1 text-[22px] font-bold">Farm Alerts</h1><p class="mb-3 text-sm text-muted">Vaccination schedules, low feed and health warnings</p><div id="chips" class="flex flex-wrap gap-2"><button type="button" data-t="All" class="chip !mr-0 chip-sel">All</button><button type="button" data-t="Critical" class="chip !mr-0">Critical</button><button type="button" data-t="Warning" class="chip !mr-0">Warning</button><button type="button" data-t="Info" class="chip !mr-0">Info</button></div><div class="er" id="err"></div><div id="list" class="mt-3.5"><p class="text-center text-sm text-muted">Loading…</p></div>
+</main></div><script type="module" src="/js/alerts.js"></script></body></html>

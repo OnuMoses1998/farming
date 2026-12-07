@@ -1,0 +1,34 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root{--g:#1b6b3a;--g-rgb:27 107 58;--g2-rgb:220 247 230;--bd-rgb:191 234 207;--bg-rgb:246 248 247;--card-rgb:255 255 255;--tx-rgb:20 32 26;--mu-rgb:107 122 114;--am-rgb:217 130 43;--gr-rgb:185 189 194}
+@media (prefers-color-scheme:dark){:root{--g:#2f9d5a;--g-rgb:47 157 90;--g2-rgb:23 56 38;--bd-rgb:36 84 58;--bg-rgb:14 21 17;--card-rgb:20 29 24;--tx-rgb:232 241 236;--mu-rgb:147 163 154;--gr-rgb:58 66 62}}
+
+
+/* Repeated pieces, built from Tailwind utilities */
+@layer components {
+  .lbl{ @apply mb-1.5 mt-3.5 block text-[13px] font-semibold; }
+  .in{ @apply h-[42px] w-full rounded-[10px] border-[1.5px] border-brand bg-card px-3 text-sm text-ink outline-none focus:ring-2 focus:ring-edge; }
+  .btn{ @apply mt-auto flex h-11 w-full cursor-pointer items-center justify-center rounded-lg bg-brand text-sm font-semibold text-white disabled:opacity-60; }
+  .btn-o{ @apply btn mt-0 border-[1.5px] border-brand bg-transparent text-brand; }
+  .chip{ @apply mr-2 cursor-pointer rounded-full bg-mint px-3.5 py-1 text-xs font-semibold text-brand; }
+  .chip-sel{ @apply bg-brand text-white; }
+  .er{ @apply mt-2 min-h-4 text-xs text-red-600; }
+  .er-ok{ @apply text-brand; }
+}
+
+@layer components {
+  .rowc{ @apply mb-3 flex items-center gap-3 rounded-xl border border-edge p-3.5; }
+  .ico{ @apply flex h-10 w-10 flex-none items-center justify-center rounded-full bg-mint text-lg; }
+  .sw{ @apply relative block h-7 w-12 flex-none cursor-pointer rounded-full bg-off transition-colors after:absolute after:left-0.5 after:top-0.5 after:h-6 after:w-6 after:rounded-full after:bg-white after:transition-transform; }
+  .swi:checked + .sw{ @apply bg-brand after:translate-x-5; }
+  .tile{ @apply flex-1 rounded-xl border border-edge px-1 py-2 text-center; }
+  .badge{ @apply rounded-full px-2.5 py-0.5 text-[11px] font-semibold; }
+  .card2{ @apply mb-3.5 rounded-xl border border-edge p-3.5; }
+}
+
+@layer components {
+  /* Back button: 44x44 px touch target with a visible border (accessibility) */
+  .back{ @apply flex h-11 w-11 flex-none items-center justify-center rounded-full border-2 border-brand/50 bg-card text-2xl font-semibold leading-none text-brand hover:bg-mint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand; }
+}

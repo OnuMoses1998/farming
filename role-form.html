@@ -1,0 +1,11 @@
+<!doctype html><html lang="en" class="h-full"><head><meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"/>
+<title>Role · PoultryBook</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet"/>
+<link rel="stylesheet" href="/css/app.css"/>
+<link rel="manifest" href="/manifest.webmanifest"/><meta name="theme-color" content="#1b6b3a"/><link rel="icon" href="/favicon.png"/><link rel="apple-touch-icon" href="/icons/apple-touch-icon.png"/>
+</head><body class="flex h-full min-h-dvh items-center justify-center bg-page font-sans text-ink">
+<div class="relative h-full max-h-[840px] min-h-0 w-full max-w-[420px] overflow-hidden rounded-[20px] border border-edge bg-card max-[440px]:max-h-none max-[440px]:rounded-none max-[440px]:border-0">
+<main class="absolute inset-0 flex flex-col overflow-y-auto px-[22px] pb-[calc(24px+env(safe-area-inset-bottom,0px))] pt-[calc(22px+env(safe-area-inset-top,0px))]">
+<div class="flex items-center justify-between text-lg text-brand"><a class="back" href="/roles" aria-label="Go back">‹</a><a href="/alerts">🔔</a></div><h1 id="ttl" class="mb-1 mt-2 text-center text-[22px] font-bold">Add Role</h1><p class="mb-4 text-center text-sm text-muted">Name the role and describe what it covers</p><form id="f" class="flex flex-1 flex-col "><label class="lbl">Role Name</label><input class="in" name="name" type="text" placeholder="e.g. Feed Handler" /><label class="lbl">Description</label><input class="in" name="description" type="text" placeholder="What does this role do?" /><div class="er"></div><div class="h-4"></div><button class="btn" type="submit">Save Role</button></form><button id="del" type="button" class="btn mt-2.5 hidden !border-[1.5px] !border-red-600 !bg-transparent !text-red-600">Delete role</button>
+</main></div><script type="module" src="/js/role-form.js"></script></body></html>
