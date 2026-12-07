@@ -7,7 +7,7 @@ const BASE = (API_URL || '').replace(/\/$/, '')
 const LIVE = !!BASE
 export const isLive = false
 if (LIVE && !sessionStorage.getItem('pb_woke')) { sessionStorage.setItem('pb_woke', '1'); fetch(BASE + '/health').catch(() => {}) }   // wakes the free server early
-export const membersLimited = LIVE   // true: the server has no endpoint to switch an attendant off or remove one yet
+export const membersLimited = false   // true: the server has no endpoint to switch an attendant off or remove one yet
 const TK = 'pb_token'
 export const getToken = () => localStorage.getItem(TK)
 export const setToken = (t) => (t ? localStorage.setItem(TK, t) : localStorage.removeItem(TK))
