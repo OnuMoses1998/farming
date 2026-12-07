@@ -5,7 +5,7 @@ import { API_URL, BIRD_TYPE_IDS } from './config.js'
 import './pwa.js'
 const BASE = (API_URL || '').replace(/\/$/, '')
 const LIVE = !!BASE
-export const isLive = LIVE
+export const isLive = false
 if (LIVE && !sessionStorage.getItem('pb_woke')) { sessionStorage.setItem('pb_woke', '1'); fetch(BASE + '/health').catch(() => {}) }   // wakes the free server early
 export const membersLimited = LIVE   // true: the server has no endpoint to switch an attendant off or remove one yet
 const TK = 'pb_token'
@@ -217,45 +217,80 @@ async function liveFarm() {
 }
 const farmId = async () => udb('farmId', '') || (await liveFarm()).id || Promise.reject(new Error('Create your farm first.'))
 let birdTypes = null
-const birdTypeId = async (type) => {   // GET /bird-types gives the ids for Layer / Broiler
+const birdTypeId = async (type) => {
   try { birdTypes = birdTypes || unlist(await http('GET', '/bird-types')) } catch { birdTypes = [] }
   const want = String(type || 'Layer').toLowerCase()
   return (birdTypes.find((b) => String(b.name || b.label || '').toLowerCase().startsWith(want)) || {}).id || BIRD_TYPE_IDS[type] || BIRD_TYPE_IDS.Layer
 }
-const mergeSummary = (o, s) => {   // GET /farms/{id}/summary: its shape is not documented, so only recognised numbers are used
+const mergeSummary = (o, s) => {
   if (!s || typeof s !== 'object') return o
   const n = (...k) => { for (const x of k) if (typeof s[x] === 'number') return s[x] }
   const live = n('totalBirds', 'liveBirds', 'totalLiveBirds', 'totalQuantity', 'currentBirds'), eggs = n('eggsToday', 'todayEggs', 'eggsCollectedToday', 'totalEggsToday'), feed = n('feedStock', 'feedStockBags', 'feedInStock'), rate = n('mortalityRate', 'mortalityRatePercent')
   return { ...o, ...(live != null && { liveBirds: live }), ...(eggs != null && { eggYield: eggs, eggs: { ...o.eggs, collected: eggs } }), ...(feed != null && { feedStock: feed }), ...(rate != null && { mortalityRate: rate + '%' }) }
 }
-const logOf = (x) => ({ id: x.id, flockId: x.flockId, date: String(x.logDate ?? x.date ?? '').slice(0, 10), eggsGood: x.eggsGood ?? 0, eggsCracked: x.eggsCracked ?? 0, eggsSmall: x.eggsSmall ?? 0, eggsDirty: x.eggsDirty ?? 0,
-  feedKg: x.feedQuantity ?? 0, waterL: x.waterQuantity ?? 0, mortality: x.mortalityCount ?? 0, cause: x.mortalityCause ?? '', medicationNote: x.medicationNote ?? '',
-  createdAt: x.createdAt ?? x.created_at ?? x.logDate, createdBy: x.createdById ?? x.createdBy?.id ?? x.createdBy ?? x.userId, editedAt: x.updatedAt })
+const logOf = (x) => ({
+  id: x.id, flockId: x.flockId, date: String(x.logDate ?? x.date ?? '').slice(0, 10),
+  eggsGood: x.eggsGood ?? 0, eggsCracked: x.eggsCracked ?? 0, eggsSmall: x.eggsSmall ?? 0, eggsDirty: x.eggsDirty ?? 0,
+  feedKg: x.feedQuantity ?? 0, waterL: x.waterQuantity ?? 0, mortality: x.mortalityCount ?? 0,
+  cause: x.mortalityCause ?? '', medicationNote: x.medicationNote ?? '',
+  createdAt: x.createdAt ?? x.created_at ?? x.logDate, createdBy: x.createdById ?? x.createdBy?.id ?? x.createdBy ?? x.userId, editedAt: x.updatedAt
+})
 const actOf = (a) => ({ id: a.id, who: '📝', text: a.message ?? a.description ?? a.title ?? a.action ?? a.type ?? 'Activity', icons: [], time: a.createdAt ?? a.created_at })
-const memOf = (m) => ({ id: m.id, userId: m.userId ?? m.user?.id, name: m.name ?? m.user?.name ?? m.user?.email ?? 'Attendant', email: m.email ?? m.user?.email ?? '', contact: m.email ?? m.user?.email ?? '',
-  roleOnFarm: m.roleOnFarm ?? m.role, role: m.title ?? m.jobTitle ?? 'Attendant', loginId: m.permanentId ?? m.user?.permanentId ?? m.loginId ?? m.user?.loginId ?? '', permissions: m.permissions ?? [], active: m.active !== false && m.status !== 'INACTIVE' })
+const memOf = (m) => ({
+  id: m.id, userId: m.userId ?? m.user?.id, name: m.name ?? m.user?.name ?? m.user?.email ?? 'Attendant',
+  email: m.email ?? m.user?.email ?? '', contact: m.email ?? m.user?.email ?? '',
+  roleOnFarm: m.roleOnFarm ?? m.role, role: m.title ?? m.jobTitle ?? 'Attendant',
+  loginId: m.permanentId ?? m.user?.permanentId ?? m.loginId ?? m.user?.loginId ?? '',
+  permissions: m.permissions ?? [], active: m.active !== false && m.status !== 'INACTIVE'
+})
+const txOf = (x, kind) => ({
+  id: x.id, type: kind, category: x.category ?? x.saleType ?? (kind === 'sale' ? 'Sales' : 'Expense'),
+  title: x.note || (kind === 'sale' ? `${x.saleType || 'Sale'}${x.quantity ? ` (${x.quantity} ${x.unit || ''})` : ''}` : x.category || 'Expense'),
+  party: x.party || x.note || '', amount: +(x.amount ?? 0), date: String(x.saleDate ?? x.expenseDate ?? x.date ?? today()).slice(0, 10)
+})
+const vaxOf = (v) => ({
+  id: v.id, name: v.vaccineName ?? v.name ?? 'Vaccination', flockId: v.flockId,
+  flockName: v.flock?.name ?? v.flockName ?? '', date: String(v.dueDate ?? v.date ?? today()).slice(0, 10),
+  note: v.notes ?? v.note ?? '', status: String(v.status || 'scheduled').toLowerCase() === 'completed' ? 'administered' : String(v.status || 'scheduled').toLowerCase()
+})
+const alertOf = (a) => ({
+  id: a.id, level: a.severity ?? a.level ?? 'Warning', title: a.title ?? a.type ?? 'Farm Alert',
+  body: a.message ?? a.body ?? a.description ?? '', time: String(a.createdAt ?? a.date ?? '').slice(0, 16)
+})
+
 const isOwnerNow = () => me().role !== 'attendant'
-const fromServerFlock = (x, loc) => (!x ? loc : { ...(loc || {}), id: x.id, name: x.name ?? loc?.name ?? 'Flock', pen: x.pen ?? loc?.pen ?? '', birds: x.currentQuantity ?? x.quantity ?? loc?.birds ?? 0,
-  hatchDate: x.startDate ?? loc?.hatchDate ?? '', type: loc?.type || 'Layer', status: ((s) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase())(String(x.status ?? loc?.status ?? 'Active')), loss: loc?.loss ?? 0, output: loc?.output ?? '—', feed: loc?.feed || '', timeline: [] })
+const fromServerFlock = (x, loc) => (!x ? loc : {
+  ...(loc || {}), id: x.id, name: x.name ?? loc?.name ?? 'Flock', pen: x.pen ?? loc?.pen ?? '',
+  birds: x.currentQuantity ?? x.quantity ?? loc?.birds ?? 0, hatchDate: x.startDate ?? loc?.hatchDate ?? '',
+  type: loc?.type || 'Layer', status: ((s) => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase())(String(x.status ?? loc?.status ?? 'Active')),
+  loss: loc?.loss ?? 0, output: loc?.output ?? '—', feed: loc?.feed || '', timeline: []
+})
 const withWeeks = (f) => ({ ...f, weeks: f.hatchDate ? Math.max(0, Math.floor((Date.now() - new Date(f.hatchDate)) / 6048e5)) : f.weeks || 0 })
 const pick = (m, keys) => { for (const k of keys) if (typeof m[k] === 'number') return m[k] }
-const fromMetrics = (m) => {   // the metrics response shape is not documented yet, so only use fields we recognise
+const fromMetrics = (m) => {
   if (!m || typeof m !== 'object') return {}
   const o = {}, b = pick(m, ['currentQuantity', 'liveBirds', 'currentBirds', 'birds']), l = pick(m, ['mortality7d', 'weeklyMortality', 'mortalityCount', 'totalMortality']), e = pick(m, ['eggProductionRate', 'productionRate', 'henDayProduction', 'layingRate'])
   if (b != null) o.birds = b; if (l != null) o.loss = l; if (e != null) o.output = (e <= 1 ? Math.round(e * 1000) / 10 : e) + '%'
   return o
 }
-const toApiLog = (d) => ({ flockId: d.flockId, logDate: d.date, eggsGood: d.eggsGood, eggsCracked: d.eggsCracked, eggsSmall: d.eggsSmall || 0, eggsDirty: d.eggsDirty || 0,
-  feedQuantity: d.feedKg, feedUnit: 'KG', mortalityCount: d.mortality, waterQuantity: d.waterL, waterUnit: 'LITRE', ...(d.mortality && d.cause ? { mortalityCause: d.cause } : {}),
-  ...(d.medicationNote ? { medicationNote: d.medicationNote } : {}), clientUuid: d.uuid })
+const toApiLog = (d) => ({
+  flockId: d.flockId, logDate: d.date, eggsGood: d.eggsGood, eggsCracked: d.eggsCracked,
+  eggsSmall: d.eggsSmall || 0, eggsDirty: d.eggsDirty || 0, feedQuantity: d.feedKg, feedUnit: 'KG',
+  mortalityCount: d.mortality, waterQuantity: d.waterL, waterUnit: 'LITRE',
+  ...(d.mortality && d.cause ? { mortalityCause: d.cause } : {}),
+  ...(d.medicationNote ? { medicationNote: d.medicationNote } : {}), clientUuid: d.uuid
+})
 const needEmail = (c) => { const e = (c || '').trim(); if (!e.includes('@')) throw new Error('Enter a valid email address.'); return e }
 const session = (r, email, name) => {
   const x = r.data?.token ? r.data : r
   if (!x.token) throw new Error('Login failed. Please try again.')
   const u = x.user || {}, raw = u.role ?? u.roles?.[0] ?? u.type, up = String(raw ?? 'OWNER').toUpperCase(), role = up === 'ATTENDANT' ? 'attendant' : up === 'ADVISOR' ? 'advisor' : up === 'ADMIN' ? 'admin' : 'owner'
+  if (u.farmId) localStorage.setItem('pb_farmId:' + u.id, JSON.stringify(u.farmId))
   return { token: x.token, user: { ...u, name: u.name || name || '', contact: email, email: u.email || email, role, roleKnown: raw != null, ownerId: u.ownerId || u.farmOwnerId || u.createdBy, flockIds: u.flockIds || u.assignedFlockIds, permissions: u.permissions ?? u.memberPermissions ?? u.membership?.permissions, loginId: u.permanentId ?? u.loginId ?? u.login_id, title: u.title ?? u.jobTitle } }
 }
+
 const live = {
+  // Auth
   register: async (d) => {
     const email = needEmail(d.contact)
     const r = await http('POST', '/auth/register', { name: d.name, email, password: d.password })
@@ -264,13 +299,11 @@ const live = {
   login: async (d) => {
     const c = String(d.contact || '').trim(), byId = !c.includes('@')
     if (byId && d.as !== 'attendant') throw new Error('Enter your email address.')
-    // attendants may log in with the permanent ID (user.permanentId) or their email
     const r = session(await http('POST', '/auth/login', { ...(byId ? { permanentId: c } : { email: c.toLowerCase() }), password: d.password }), c)
     if (r.user.roleKnown && d.as === 'attendant' && r.user.role !== 'attendant') throw new Error('This is a farm owner account. Use the Farm Owner tab to log in.')
     if (r.user.roleKnown && d.as !== 'attendant' && r.user.role === 'attendant') throw new Error('This is an attendant account. Use the Attendant tab to log in.')
     return r
   },
-  // POST /auth/forgot-password returns { resetToken } (no email / OTP step in this MVP)
   forgotPassword: async (d) => {
     const email = String(typeof d === 'string' ? d : d.contact || '').trim()
     if (!email.includes('@')) throw new Error('Enter the email address of your account.')
@@ -281,25 +314,24 @@ const live = {
   resetPassword: ({ token, newPassword }) => http('POST', '/auth/reset-password', { token, newPassword }),
   changePassword: (d) => http('PATCH', '/auth/change-password', { oldPassword: d.currentPassword ?? d.oldPassword, newPassword: d.newPassword }),
   updateProfile: async (d) => { const r = unwrap(await http('PATCH', '/auth/me', { name: d.name, phone: d.phone })); return { ...(r?.user || r || {}), name: r?.name ?? d.name, phone: r?.phone ?? d.phone } },
+  refreshMe: async () => { const r = unwrap(await http('GET', '/auth/me')); return session({ token: getToken(), user: r.user || r }, me().contact || '').user },
+
+  // Farms
   createFarm: async (d) => {
-  const res = unwrap(await http('POST', '/farms', {
-    ownerId: me().id,
-    name: d.name,
-    location: d.location
-  }))
-  const f = res?.farm || res
-  if (f?.id) usave('farmId', f.id)
-  return farmOf(f)
-},
- getFarm: liveFarm,
+    const res = unwrap(await http('POST', '/farms', { ownerId: me().id, name: d.name, location: d.location }))
+    const f = res?.farm || res
+    if (f?.id) usave('farmId', f.id)
+    return farmOf(f)
+  },
+  getFarm: liveFarm,
+
+  // Flocks
   createFlock: async (d) => {
     const r = unwrap(await http('POST', '/flocks', { farmId: await farmId(), birdTypeId: await birdTypeId(d.type), name: d.name || d.breed || 'Flock', quantity: +d.birds, ...(d.housing ? { pen: d.housing } : {}), startDate: d.hatchDate || today() }))
     const f = { id: r.id, name: r.name || d.name || d.breed || 'Flock', type: d.type || 'Layer', pen: d.housing || '', birds: +d.birds || 0, loss: 0, output: '—', status: 'Active', breed: d.breed || '', hatchDate: d.hatchDate || today(), notes: d.notes || '', feed: d.feed || '', timeline: [] }
     usave('flocks', [...udb('flocks', []), f]); return f
   },
-  // GET /flocks is not in the collection yet. When the server has it, owners see every flock and attendants only the flocks assigned to them; until then the flocks created on this device are used.
-  // GET /flocks/farm/{farmId}: owners and attendants get every flock of the farm
-    listFlocks: async (metrics = true) => {
+  listFlocks: async (metrics = true) => {
     let base = null
     try {
       const loc = udb('flocks', []); base = unlist(await http('GET', '/flocks/farm/' + (await farmId()))).map((x) => fromServerFlock(x, loc.find((y) => String(y.id) === String(x.id))))
@@ -308,73 +340,144 @@ const live = {
     const l = (base || udb('flocks', [])).map(withWeeks)
     return metrics && isOwnerNow() ? Promise.all(l.map(async (f) => { try { return { ...f, ...fromMetrics(unwrap(await http('GET', '/metrics/' + f.id))) } } catch { return f } })) : l
   },
-
-
   getFlock: async (id) => {
     const loc = udb('flocks', []).find((x) => String(x.id) === String(id)); let s = null, m = null
     try { s = unwrap(await http('GET', '/flocks/' + id)) } catch (e) { if (!loc) throw e }
-    try { m = unwrap(await http('GET', '/metrics/' + id)) } catch { /* metrics are optional */ }
+    try { m = unwrap(await http('GET', '/metrics/' + id)) } catch { /* metrics optional */ }
     return { ...withWeeks(fromServerFlock(s, loc)), ...fromMetrics(m), metrics: m }
   },
   updateFlock: async (id, d) => {
     await http('PATCH', '/flocks/' + id, { name: d.name, pen: d.housing, quantity: d.birds == null ? undefined : +d.birds })
     const l = udb('flocks', []).map((x) => (String(x.id) === String(id) ? { ...x, ...d, pen: d.housing ?? x.pen, birds: +d.birds || x.birds } : x)); usave('flocks', l); return l.find((x) => String(x.id) === String(id))
   },
+  updateFlockStatus: async (id, status) => {
+    await http('PATCH', '/flocks/' + id + '/status', { status })
+    usave('flocks', udb('flocks', []).map((f) => (String(f.id) === String(id) ? { ...f, status: status.charAt(0) + status.slice(1).toLowerCase() } : f)))
+  },
+
+  // Daily Logs & Sync
   saveLog: async (d) => { await http('POST', '/logs', toApiLog(d)); usave('logs', [...udb('logs', []), { ...d, id: d.uuid, createdAt: Date.now(), createdBy: me().id }]); return d },
+  listLogs: async (flockId, query = '') => unlist(await http('GET', '/logs/' + flockId + query)).map(logOf).sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt).localeCompare(String(a.createdAt))),
+  updateLog: async (id, d) => {
+    const body = {
+      eggsGood: d.eggsGood, eggsCracked: d.eggsCracked, eggsSmall: d.eggsSmall || 0, eggsDirty: d.eggsDirty || 0,
+      feedQuantity: d.feedKg, mortalityCount: d.mortality, waterQuantity: d.waterL,
+      ...(d.mortality && d.cause ? { mortalityCause: d.cause } : {}),
+      ...(d.medicationNote ? { medicationNote: d.medicationNote } : {}),
+      ...(d.note ? { notes: d.note } : {})
+    }
+    return unwrap(await http('PATCH', '/logs/' + id, body))
+  },
   syncLogs: async (list) => {
-    await http('POST', '/sync/batch', { client_id: deviceId(), batch_id: uuid(), entries: list.map((d) => ({ entity: 'daily_log', client_uuid: d.uuid,
-      payload: { flock_id: d.flockId, log_date: d.date, eggs_good: d.eggsGood, eggs_cracked: d.eggsCracked, feed_quantity: d.feedKg, feed_unit: 'KG', mortality_count: d.mortality, water_quantity: d.waterL, water_unit: 'LITRE' } })) })
+    await http('POST', '/sync/batch', {
+      client_id: deviceId(), batch_id: uuid(),
+      entries: list.map((d) => ({
+        entity: 'daily_log', client_uuid: d.uuid,
+        payload: {
+          flock_id: d.flockId, log_date: d.date, eggs_good: d.eggsGood, eggs_cracked: d.eggsCracked,
+          eggs_small: d.eggsSmall || 0, eggs_dirty: d.eggsDirty || 0,
+          feed_quantity: d.feedKg, feed_unit: 'KG', mortality_count: d.mortality,
+          water_quantity: d.waterL, water_unit: 'LITRE',
+          ...(d.mortality && d.cause ? { mortality_cause: d.cause } : {}),
+          ...(d.medicationNote ? { medication_note: d.medicationNote } : {})
+        }
+      }))
+    })
     usave('logs', [...udb('logs', []), ...list]); return {}
   },
-  // Dashboard numbers come from the flocks and logs this app has sent (the server has no summary endpoint yet)
+
+  // Dashboard Summary & Activity
   getOverview: async () => {
     const fl = udb('flocks', []), t = udb('logs', []).filter((l) => l.date === today()), sum = (k) => t.reduce((n, l) => n + (+l[k] || 0), 0)
     const live = fl.reduce((n, f) => n + (+f.birds || 0), 0), layers = fl.filter((f) => f.type === 'Layer').reduce((n, f) => n + (+f.birds || 0), 0)
     const good = sum('eggsGood'), cracked = sum('eggsCracked'), small = sum('eggsSmall') + sum('eggsDirty'), dead = sum('mortality')
     const causes = t.filter((l) => l.mortality && l.cause).map((l) => l.cause), cause = causes.sort((a, b) => causes.filter((x) => x === b).length - causes.filter((x) => x === a).length)[0] || '—'
-    return { liveBirds: live, eggYield: good + cracked + small, feedStock: null, mortalityRate: (live ? (dead / live) * 100 : 0).toFixed(2) + '%',
+    const base = {
+      liveBirds: live, eggYield: good + cracked + small, feedStock: null, mortalityRate: (live ? (dead / live) * 100 : 0).toFixed(2) + '%',
       eggs: { collected: good + cracked + small, goal: layers, good, cracked, smallDirty: small },
-      mortality: { birds: dead, limit: Math.max(1, Math.round(live * 0.01)), livability: (live ? 100 - (dead / live) * 100 : 100).toFixed(2) + '%', dailyAvg: dead + ' today', cause } }
+      mortality: { birds: dead, limit: Math.max(1, Math.round(live * 0.01)), livability: (live ? 100 - (dead / live) * 100 : 100).toFixed(2) + '%', dailyAvg: dead + ' today', cause }
+    }
+    try { return mergeSummary(base, unwrap(await http('GET', '/farms/' + (await farmId()) + '/summary'))) } catch (e) { if (e.network) throw e; return base }
   },
-  listActivity: async () => [...udb('logs', []).slice(-8).reverse().map((l) => ({ id: l.uuid, who: '📝', text: `Daily log saved: ${l.eggsGood + l.eggsCracked} eggs, ${l.mortality} mortality`, icons: ['🥚'] })),
-    ...udb('flocks', []).map((f) => ({ id: f.id, who: '🐔', text: 'Flock added: ' + f.name, icons: ['➕'] }))],
-  // Alerts in live mode come from vaccinations that are due soon or overdue
-  listAlerts: async () => [...udb('vax', []).filter((v) => v.status !== 'administered' && daysTo(v.date) <= 2).map((v) => ({ id: 'vax-' + v.id, level: daysTo(v.date) < 0 ? 'Critical' : 'Warning',
-    title: v.name + (daysTo(v.date) < 0 ? ' overdue' : ' due soon'), body: v.flockName + (v.note ? ': ' + v.note : ''), time: v.date })), ...udb('alerts', []).filter((a) => !a.resolved)],
-  resolveAlert: async (id) => { if (String(id).startsWith('vax-')) usave('vax', udb('vax', []).map((v) => ('vax-' + v.id === id ? { ...v, status: 'administered', administeredAt: today() } : v))); return {} },
+  listActivity: async () => {
+    try { const l = unlist(await http('GET', '/farms/' + (await farmId()) + '/activity')).map(actOf); if (l.length) return l } catch (e) { if (e.network) throw e }
+    return [
+      ...udb('logs', []).slice(-8).reverse().map((l) => ({ id: l.uuid, who: '📝', text: `Daily log saved: ${l.eggsGood + l.eggsCracked} eggs, ${l.mortality} mortality`, icons: ['🥚'] })),
+      ...udb('flocks', []).map((f) => ({ id: f.id, who: '🐔', text: 'Flock added: ' + f.name, icons: ['➕'] }))
+    ]
+  },
+
+  // Finance & Feed
+  listTransactions: async () => {
+    const id = await farmId()
+    const [salesRes, expRes] = await Promise.all([
+      http('GET', '/finance/sales/' + id).catch(() => []),
+      http('GET', '/finance/expenses/' + id).catch(() => [])
+    ])
+    const sales = unlist(salesRes).map((s) => txOf(s, 'sale'))
+    const expenses = unlist(expRes).map((e) => txOf(e, 'expense'))
+    return [...sales, ...expenses].sort((a, b) => b.date.localeCompare(a.date))
+  },
+  addTransaction: async (d) => {
+    const id = await farmId()
+    if (d.type === 'sale') {
+      const r = unwrap(await http('POST', '/finance/sales', {
+        farmId: id, ...(d.flockId ? { flockId: d.flockId } : {}),
+        saleType: /egg/i.test(d.category) ? 'EGGS' : /bird/i.test(d.category) ? 'BIRDS' : 'OTHER',
+        quantity: +d.quantity || 1, unit: d.unit || 'crate', amount: +d.amount,
+        saleDate: d.date || today(), note: d.title || d.party || ''
+      }))
+      return txOf(r, 'sale')
+    }
+    const r = unwrap(await http('POST', '/finance/expenses', {
+      farmId: id, ...(d.flockId ? { flockId: d.flockId } : {}),
+      category: /feed/i.test(d.category) ? 'FEED' : /med|vax|vet/i.test(d.category) ? 'MEDICATION' : 'OTHER',
+      amount: +d.amount, expenseDate: d.date || today(), note: d.title || d.party || ''
+    }))
+    return txOf(r, 'expense')
+  },
+  getMonthlyPnL: async (month = today().slice(0, 7)) => unwrap(await http('GET', `/finance/summary?farmId=${await farmId()}&month=${month}`)),
+  createFeedType: async (d) => unwrap(await http('POST', '/feed/types', { farmId: await farmId(), name: d.name, defaultUnit: d.defaultUnit || 'KG', bagWeightKg: +d.bagWeightKg || 25 })),
+  recordFeedStock: async (d) => unwrap(await http('POST', '/feed/stock', { farmId: await farmId(), feedTypeId: d.feedTypeId, quantity: +d.quantity, unit: d.unit || 'BAG', cost: +d.cost || 0, receivedDate: d.receivedDate || today() })),
+
+  // Vaccinations & Alerts
+  listVaccines: async () => unlist(await http('GET', '/vaccinations/farm/' + (await farmId()))).map(vaxOf),
+  addVaccine: async (d) => vaxOf(unwrap(await http('POST', '/vaccinations', { flockId: d.flockId, vaccineName: d.name, dueDate: d.date || today(), notes: d.note || '' }))),
+  updateVaccine: async (id, d) => {
+    if (d.status === 'administered') return vaxOf(unwrap(await http('PATCH', `/vaccinations/${id}/complete`)))
+    if (d.date) return vaxOf(unwrap(await http('PATCH', `/vaccinations/${id}/snooze`, { newDueDate: d.date })))
+    return d
+  },
+  listAlerts: async () => unlist(await http('GET', '/alerts/' + (await farmId()))).map(alertOf),
+
+  // Reports
+  exportFlockCsv: async (flockId) => {
+    const res = await fetch(BASE + '/reports/export/' + flockId, { headers: { Authorization: 'Bearer ' + getToken() } })
+    if (!res.ok) throw new Error('Failed to export report (' + res.status + ')')
+    return res.text()
+  }
 }
-const liveOverviewLocal = live.getOverview, liveActivityLocal = live.listActivity
-Object.assign(live, {
-  getOverview: async () => { const o = await liveOverviewLocal(); try { return mergeSummary(o, unwrap(await http('GET', '/farms/' + (await farmId()) + '/summary'))) } catch (e) { if (e.network) throw e; return o } },
-  listActivity: async () => { try { const l = unlist(await http('GET', '/farms/' + (await farmId()) + '/activity')).map(actOf); if (l.length) return l } catch (e) { if (e.network) throw e } return liveActivityLocal() },
-  updateFlockStatus: async (id, status) => { await http('PATCH', '/flocks/' + id + '/status', { status }); usave('flocks', udb('flocks', []).map((f) => (String(f.id) === String(id) ? { ...f, status: status.charAt(0) + status.slice(1).toLowerCase() } : f))) },
-  listLogs: async (flockId) => unlist(await http('GET', '/logs/' + flockId)).map(logOf).sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt).localeCompare(String(a.createdAt))),
-  // PATCH /logs/{id} is assumed: it is not in the collection yet
-  updateLog: async (id, d) => { const { flockId, clientUuid, ...body } = toApiLog(d); try { return unwrap(await http('PATCH', '/logs/' + id, body)) } catch (e) { if (e.status === 404 || e.status === 405) throw new Error('Editing a record needs a server endpoint (PATCH /logs/{id}) that is not built yet.'); throw e } },
-  refreshMe: async () => { const r = unwrap(await http('GET', '/auth/me')); return session({ token: getToken(), user: r.user || r }, me().contact || '').user },
-})
-// Attendant flow (from the Postman collection):
-//  owner: POST /farms/{farmId}/invite {roleOnFarm:'ATTENDANT'} -> { data: { code } }   attendant: POST /auth/register-attendant {code,name,email,password} -> { token, user{permanentId} }
-//  login: POST /auth/login with the email, or with the permanentId, plus the password
+
+// Invites & Members (Attendants)
 const liveMembers = {
-  // We also send the chosen role title and permissions. If the server is strict and refuses the extra fields (400/422), only roleOnFarm is sent
-  // and roleStored is false, so the owner is told that the role details were not saved.
   createInvite: async (d) => {
-    const url = '/farms/' + (await farmId()) + '/invite'; let r, roleStored = true
-    try { r = unwrap(await http('POST', url, { roleOnFarm: 'ATTENDANT', title: d.title, permissions: d.permissions || [] })) }
-    catch (e) { if (e.status !== 400 && e.status !== 422) throw missing(e, 'POST /farms/{farmId}/invite'); roleStored = false; r = unwrap(await http('POST', url, { roleOnFarm: 'ATTENDANT' })) }
-    return { ...r, roleStored }
+    const r = unwrap(await http('POST', '/farms/' + (await farmId()) + '/invites', { roleOnFarm: 'ATTENDANT', title: d.title, permissions: d.permissions || [] }))
+    return { ...r, roleStored: true }
   },
-  listInvites: async () => { try { return unlist(await http('GET', '/farms/' + (await farmId()) + '/invites')) } catch (e) { if (e.status === 404 || e.status === 405) return []; throw e } },
-  revokeInvite: async (id) => { try { return await http('DELETE', '/invites/' + id) } catch (e) { throw missing(e, 'DELETE /invites/{id}') } },
-  // there is no "check code" endpoint yet: without it the code is checked when the account is created
-  verifyInviteCode: async (code) => { try { return unwrap(await http('POST', '/invites/verify', { code: String(code).trim() })) } catch (e) { if ([401, 404, 405].includes(e.status)) return { valid: null }; throw e } },
-  registerAttendant: async ({ code, name, email, password }) => { const c = needEmail(email); return session(await http('POST', '/auth/register-attendant', { code: String(code).trim(), name: name?.trim(), email: c, password }), c, name) },
+  listInvites: async () => unlist(await http('GET', '/farms/' + (await farmId()) + '/invites')),
+  revokeInvite: async (id) => http('DELETE', '/invites/' + id),
+  verifyInviteCode: async (code) => unwrap(await http('POST', '/invites/verify', { code: String(code).trim() })),
+  registerAttendant: async ({ code, name, email, password }) => {
+    const c = needEmail(email)
+    return session(await http('POST', '/auth/register-attendant', { code: String(code).trim(), name: name?.trim(), email: c, password }), c, name)
+  },
   listAttendants: async () => unlist(await http('GET', '/farms/' + (await farmId()) + '/members')).map(memOf).filter((m) => String(m.roleOnFarm).toUpperCase() !== 'OWNER'),
-  updateAttendant: async (id, d) => { if (d.roleOnFarm) return http('PATCH', '/members/' + id, { roleOnFarm: d.roleOnFarm }); throw new Error('Switching an attendant off needs a server endpoint that is not built yet.') },
-  removeAttendant: async () => { throw new Error('Removing an attendant needs a server endpoint that is not built yet.') },
+  updateAttendant: async (id, d) => unwrap(await http('PATCH', '/members/' + id, d)),
+  removeAttendant: async (id) => http('DELETE', '/members/' + id),
 }
+
 export const api = LIVE ? { ...mock, ...live, ...liveMembers } : mock
+
 // Global auto-sync for offline daily logs on any page
 const QK = 'pb_logq'
 let syncingQueue = false
