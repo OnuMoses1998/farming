@@ -1,4 +1,4 @@
-import { api, uuid, today } from './api.js'
+import { api, uuid, today, flushOfflineLogs } from './api.js'
 import { $, esc, requireAuth, onSubmit, param, hasPerm, isOwner, showError } from './ui.js'
 import { canEdit } from './logs.js'
 requireAuth()
@@ -22,14 +22,10 @@ api.listFlocks(false).then((l) => {
   if (pre) $('flock').value = pre; if (editId) startEdit()
 }).catch((e) => showError(f.querySelector('.er'), e.message))
 // Offline support: logs saved offline are queued on the device and sent in one batch (/sync/batch) when back online.
-// Each log has its own uuid, so a retry can never create a duplicate on the server.
+// Each log has its own uuid, so a retry can never create a duplicate 
 const QK = 'pb_logq', queue = () => { try { return JSON.parse(localStorage.getItem(QK) || '[]') } catch { return [] } }
 const status = () => { const on = navigator.onLine; $('online').textContent = on ? '● Online' : '● Offline'; $('online').className = 'badge ml-auto ' + (on ? 'bg-mint text-brand' : 'bg-amber/20 text-amber'); $('offline').classList.toggle('hidden', on) }
-let sending = false
-const flush = async () => { const l = queue(); if (!l.length || !navigator.onLine || sending) return
-  sending = true
-  try { await api.syncLogs(l); localStorage.removeItem(QK) } catch { /* try again next time */ } finally { sending = false } }
-addEventListener('online', () => { status(); flush() }); addEventListener('offline', status); status(); flush()
+addEventListener('online', () => { status(); flushOfflineLogs() }); addEventListener('offline', status); status()
 const show = (done) => { f.classList.toggle('hidden', done); $('done').classList.toggle('hidden', !done) }
 onSubmit(f, async (v) => {
   const flockId = $('flock').value

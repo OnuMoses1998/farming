@@ -299,15 +299,17 @@ const live = {
   },
   // GET /flocks is not in the collection yet. When the server has it, owners see every flock and attendants only the flocks assigned to them; until then the flocks created on this device are used.
   // GET /flocks/farm/{farmId}: owners and attendants get every flock of the farm
-  listFlocks: async (metrics = true) => {
+    listFlocks: async (metrics = true) => {
     let base = null
     try {
       const loc = udb('flocks', []); base = unlist(await http('GET', '/flocks/farm/' + (await farmId()))).map((x) => fromServerFlock(x, loc.find((y) => String(y.id) === String(x.id))))
-      if (isOwnerNow()) usave('flocks', base)
-    } catch (e) { if (e.network || !isOwnerNow()) throw e }   // an owner falls back to the flocks saved on this device
+      usave('flocks', base)
+    } catch (e) { if (!e.network && !isOwnerNow()) throw e }
     const l = (base || udb('flocks', [])).map(withWeeks)
     return metrics && isOwnerNow() ? Promise.all(l.map(async (f) => { try { return { ...f, ...fromMetrics(unwrap(await http('GET', '/metrics/' + f.id))) } } catch { return f } })) : l
   },
+
+
   getFlock: async (id) => {
     const loc = udb('flocks', []).find((x) => String(x.id) === String(id)); let s = null, m = null
     try { s = unwrap(await http('GET', '/flocks/' + id)) } catch (e) { if (!loc) throw e }
@@ -373,3 +375,23 @@ const liveMembers = {
   removeAttendant: async () => { throw new Error('Removing an attendant needs a server endpoint that is not built yet.') },
 }
 export const api = LIVE ? { ...mock, ...live, ...liveMembers } : mock
+// Global auto-sync for offline daily logs on any page
+const QK = 'pb_logq'
+let syncingQueue = false
+export const flushOfflineLogs = async () => {
+  if (!LIVE || !navigator.onLine || !getToken() || syncingQueue) return
+  let q = []
+  try { q = JSON.parse(localStorage.getItem(QK) || '[]') } catch { q = [] }
+  if (!q.length) return
+  syncingQueue = true
+  try {
+    await api.syncLogs(q)
+    localStorage.removeItem(QK)
+  } catch { /* will retry automatically on next online event or page load */ }
+  finally { syncingQueue = false }
+}
+if (typeof window !== 'undefined') {
+  window.addEventListener('online', flushOfflineLogs)
+  flushOfflineLogs()
+}
+
