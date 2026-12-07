@@ -281,8 +281,17 @@ const live = {
   resetPassword: ({ token, newPassword }) => http('POST', '/auth/reset-password', { token, newPassword }),
   changePassword: (d) => http('PATCH', '/auth/change-password', { oldPassword: d.currentPassword ?? d.oldPassword, newPassword: d.newPassword }),
   updateProfile: async (d) => { const r = unwrap(await http('PATCH', '/auth/me', { name: d.name, phone: d.phone })); return { ...(r?.user || r || {}), name: r?.name ?? d.name, phone: r?.phone ?? d.phone } },
-  createFarm: async (d) => { const f = unwrap(await http('POST', '/farms', { name: d.name, location: d.location })); usave('farmId', f.id); return farmOf(f) },
-  getFarm: liveFarm,
+  createFarm: async (d) => {
+  const res = unwrap(await http('POST', '/farms', {
+    ownerId: me().id,
+    name: d.name,
+    location: d.location
+  }))
+  const f = res?.farm || res
+  if (f?.id) usave('farmId', f.id)
+  return farmOf(f)
+},
+ getFarm: liveFarm,
   createFlock: async (d) => {
     const r = unwrap(await http('POST', '/flocks', { farmId: await farmId(), birdTypeId: await birdTypeId(d.type), name: d.name || d.breed || 'Flock', quantity: +d.birds, ...(d.housing ? { pen: d.housing } : {}), startDate: d.hatchDate || today() }))
     const f = { id: r.id, name: r.name || d.name || d.breed || 'Flock', type: d.type || 'Layer', pen: d.housing || '', birds: +d.birds || 0, loss: 0, output: '—', status: 'Active', breed: d.breed || '', hatchDate: d.hatchDate || today(), notes: d.notes || '', feed: d.feed || '', timeline: [] }
