@@ -448,16 +448,15 @@ const live = {
   // Vaccinations & Alerts
   listVaccines: async () => unlist(await http('GET', '/vaccinations/farm/' + (await farmId()))).map(vaxOf),
     addVaccine: async (d) => {
-    const rawDate = String(d.date || today()).trim()
-    const isoDate = /^\d{2}\/\d{2}\/\d{4}$/.test(rawDate) ? rawDate.split('/').reverse().join('-') : rawDate
-    return vaxOf(unwrap(await http('POST', '/vaccinations', {
-      farmId: await farmId(),
-      flockId: d.flockId,
-      vaccineName: d.name,
-      dueDate: isoDate,
-      notes: d.note || ''
-    })))
-  },
+  const rawDate = String(d.date || today()).trim()
+  const isoDate = /^\d{2}\/\d{2}\/\d{4}$/.test(rawDate) ? rawDate.split('/').reverse().join('-') : rawDate
+  return vaxOf(unwrap(await http('POST', '/vaccinations', {
+    flockId: String(d.flockId),
+    vaccineName: d.name,
+    dueDate: isoDate,
+    notes: d.note || ''
+  })))
+},
 
   updateVaccine: async (id, d) => {
     if (d.status === 'administered') return vaxOf(unwrap(await http('PATCH', `/vaccinations/${id}/complete`)))
