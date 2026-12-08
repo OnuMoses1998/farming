@@ -307,13 +307,15 @@ const live = {
     return r
   },
 
-  forgotPassword: async (d) => {
+    forgotPassword: async (d) => {
     const email = String(typeof d === 'string' ? d : d.contact || '').trim()
     if (!email.includes('@')) throw new Error('Enter the email address of your account.')
-    const r = await http('POST', '/auth/forgot-password', { email }), token = r.resetToken ?? r.data?.resetToken
-    if (!token) throw new Error('We could not start a reset for that email address.')
+    const r = await http('POST', '/auth/forgot-password', { email })
+    const token = r.resetToken ?? r.token ?? r.reset_token ?? r.data?.resetToken ?? r.data?.token ?? r.data?.reset_token
+    if (!token) throw new Error(r.message || 'We could not start a reset for that email address.')
     return { token }
   },
+
   resetPassword: ({ token, newPassword }) => http('POST', '/auth/reset-password', { token, newPassword }),
   changePassword: (d) => http('PATCH', '/auth/change-password', { oldPassword: d.currentPassword ?? d.oldPassword, newPassword: d.newPassword }),
   updateProfile: async (d) => { const r = unwrap(await http('PATCH', '/auth/me', { name: d.name, phone: d.phone })); return { ...(r?.user || r || {}), name: r?.name ?? d.name, phone: r?.phone ?? d.phone } },
@@ -445,7 +447,18 @@ const live = {
 
   // Vaccinations & Alerts
   listVaccines: async () => unlist(await http('GET', '/vaccinations/farm/' + (await farmId()))).map(vaxOf),
-  addVaccine: async (d) => vaxOf(unwrap(await http('POST', '/vaccinations', { flockId: d.flockId, vaccineName: d.name, dueDate: d.date || today(), notes: d.note || '' }))),
+    addVaccine: async (d) => {
+    const rawDate = String(d.date || today()).trim()
+    const isoDate = /^\d{2}\/\d{2}\/\d{4}$/.test(rawDate) ? rawDate.split('/').reverse().join('-') : rawDate
+    return vaxOf(unwrap(await http('POST', '/vaccinations', {
+      farmId: await farmId(),
+      flockId: d.flockId,
+      vaccineName: d.name,
+      dueDate: isoDate,
+      notes: d.note || ''
+    })))
+  },
+
   updateVaccine: async (id, d) => {
     if (d.status === 'administered') return vaxOf(unwrap(await http('PATCH', `/vaccinations/${id}/complete`)))
     if (d.date) return vaxOf(unwrap(await http('PATCH', `/vaccinations/${id}/snooze`, { newDueDate: d.date })))
