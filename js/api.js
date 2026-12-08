@@ -248,11 +248,15 @@ const txOf = (x, kind) => ({
   title: x.note || (kind === 'sale' ? `${x.saleType || 'Sale'}${x.quantity ? ` (${x.quantity} ${x.unit || ''})` : ''}` : x.category || 'Expense'),
   party: x.party || x.note || '', amount: +(x.amount ?? 0), date: String(x.saleDate ?? x.expenseDate ?? x.date ?? today()).slice(0, 10)
 })
-const vaxOf = (v) => ({
-  id: v.id, name: v.vaccineName ?? v.name ?? 'Vaccination', flockId: v.flockId,
-  flockName: v.flock?.name ?? v.flockName ?? '', date: String(v.dueDate ?? v.date ?? today()).slice(0, 10),
-  note: v.notes ?? v.note ?? '', status: String(v.status || 'scheduled').toLowerCase() === 'completed' ? 'administered' : String(v.status || 'scheduled').toLowerCase()
-})
+const vaxOf = (v) => {
+  const done = v.isCompleted === true || !!v.completedAt || !!v.administeredAt || /^(completed|administered|done)$/i.test(String(v.status || ''))
+  return {
+    id: v.id, name: v.vaccineName ?? v.name ?? 'Vaccination', flockId: v.flockId,
+    flockName: v.flock?.name ?? v.flockName ?? '', date: String(v.dueDate ?? v.date ?? today()).slice(0, 10),
+    note: v.notes ?? v.note ?? '', status: done ? 'administered' : String(v.status || 'scheduled').toLowerCase()
+  }
+}
+
 const alertOf = (a) => ({
   id: a.id, level: a.severity ?? a.level ?? 'Warning', title: a.title ?? a.type ?? 'Farm Alert',
   body: a.message ?? a.body ?? a.description ?? '', time: String(a.createdAt ?? a.date ?? '').slice(0, 16)
@@ -458,11 +462,12 @@ const live = {
   })))
 },
 
-  updateVaccine: async (id, d) => {
-    if (d.status === 'administered') return vaxOf(unwrap(await http('PATCH', `/vaccinations/${id}/complete`)))
+    updateVaccine: async (id, d) => {
+    if (d.status === 'administered') return vaxOf(unwrap(await http('PATCH', `/vaccinations/${id}/complete`, { completedDate: d.administeredAt || today() })))
     if (d.date) return vaxOf(unwrap(await http('PATCH', `/vaccinations/${id}/snooze`, { newDueDate: d.date })))
     return d
   },
+
   listAlerts: async () => unlist(await http('GET', '/alerts/' + (await farmId()))).map(alertOf),
 
   // Reports
