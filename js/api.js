@@ -296,14 +296,17 @@ const live = {
     const r = await http('POST', '/auth/register', { name: d.name, email, password: d.password })
     return session(r.token || r.data?.token ? r : await http('POST', '/auth/login', { email, password: d.password }), email, d.name)
   },
-  login: async (d) => {
+    login: async (d) => {
     const c = String(d.contact || '').trim(), byId = !c.includes('@')
     if (byId && d.as !== 'attendant') throw new Error('Enter your email address.')
-    const r = session(await http('POST', '/auth/login', { ...(byId ? { permanentId: c } : { email: c.toLowerCase() }), password: d.password }), c)
+    const idUpper = c.toUpperCase()
+    const payload = byId ? { attendantId: idUpper, permanentId: idUpper, loginId: idUpper, password: d.password } : { email: c.toLowerCase(), password: d.password }
+    const r = session(await http('POST', '/auth/login', payload), c)
     if (r.user.roleKnown && d.as === 'attendant' && r.user.role !== 'attendant') throw new Error('This is a farm owner account. Use the Farm Owner tab to log in.')
     if (r.user.roleKnown && d.as !== 'attendant' && r.user.role === 'attendant') throw new Error('This is an attendant account. Use the Attendant tab to log in.')
     return r
   },
+
   forgotPassword: async (d) => {
     const email = String(typeof d === 'string' ? d : d.contact || '').trim()
     if (!email.includes('@')) throw new Error('Enter the email address of your account.')
