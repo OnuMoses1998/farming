@@ -365,7 +365,19 @@ const live = {
   },
 
   // Daily Logs & Sync
-  saveLog: async (d) => { await http('POST', '/logs', toApiLog(d)); usave('logs', [...udb('logs', []), { ...d, id: d.uuid, createdAt: Date.now(), createdBy: me().id }]); return d },
+    saveLog: async (d) => {
+    await http('POST', '/logs', toApiLog(d))
+    usave('logs', [...udb('logs', []), { ...d, id: d.uuid, createdAt: Date.now(), createdBy: me().id }])
+    const cur = udb('feedStockKg', null)
+    if (cur != null && d.feedKg) usave('feedStockKg', Math.max(0, +(cur - (+d.feedKg || 0)).toFixed(1)))
+    return d
+  },
+  addFeedStockKg: async (kg) => {
+    const next = Math.max(0, +((udb('feedStockKg', 0) || 0) + (+kg || 0)).toFixed(1))
+    usave('feedStockKg', next)
+    return next
+  },
+
   listLogs: async (flockId, query = '') => unlist(await http('GET', '/logs/' + flockId + query)).map(logOf).sort((a, b) => b.date.localeCompare(a.date) || String(b.createdAt).localeCompare(String(a.createdAt))),
   updateLog: async (id, d) => {
     const body = {
@@ -377,7 +389,7 @@ const live = {
     }
     return unwrap(await http('PATCH', '/logs/' + id, body))
   },
-  syncLogs: async (list) => {
+    syncLogs: async (list) => {
     await http('POST', '/sync/batch', {
       client_id: deviceId(), batch_id: uuid(),
       entries: list.map((d) => ({
@@ -388,21 +400,28 @@ const live = {
           feed_quantity: d.feedKg, feed_unit: 'KG', mortality_count: d.mortality,
           water_quantity: d.waterL, water_unit: 'LITRE',
           ...(d.mortality && d.cause ? { mortality_cause: d.cause } : {}),
-          ...(d.medicationNote ? { medication_note: d.medicationNote } : {})
+          ...(d.medicationNote ? { medication_note: d.medicationNote } : {}),
+          ...(d.note ? { notes: d.note } : {})
         }
       }))
     })
     usave('logs', [...udb('logs', []), ...list]); return {}
   },
 
+   
+
   // Dashboard Summary & Activity
-  getOverview: async () => {
+    getOverview: async () => {
     const fl = udb('flocks', []), t = udb('logs', []).filter((l) => l.date === today()), sum = (k) => t.reduce((n, l) => n + (+l[k] || 0), 0)
     const live = fl.reduce((n, f) => n + (+f.birds || 0), 0), layers = fl.filter((f) => f.type === 'Layer').reduce((n, f) => n + (+f.birds || 0), 0)
     const good = sum('eggsGood'), cracked = sum('eggsCracked'), small = sum('eggsSmall') + sum('eggsDirty'), dead = sum('mortality')
     const causes = t.filter((l) => l.mortality && l.cause).map((l) => l.cause), cause = causes.sort((a, b) => causes.filter((x) => x === b).length - causes.filter((x) => x === a).length)[0] || '—'
+    const stockKg = udb('feedStockKg', null)
     const base = {
-      liveBirds: live, eggYield: good + cracked + small, feedStock: null, mortalityRate: (live ? (dead / live) * 100 : 0).toFixed(2) + '%',
+      liveBirds: live, eggYield: good + cracked + small,
+      feedStock: stockKg != null ? `${stockKg} kg` : null,
+      feedToday: sum('feedKg'), waterToday: sum('waterL'),
+      mortalityRate: (live ? (dead / live) * 100 : 0).toFixed(2) + '%',
       eggs: { collected: good + cracked + small, goal: layers, good, cracked, smallDirty: small },
       mortality: { birds: dead, limit: Math.max(1, Math.round(live * 0.01)), livability: (live ? 100 - (dead / live) * 100 : 100).toFixed(2) + '%', dailyAvg: dead + ' today', cause }
     }
@@ -411,10 +430,11 @@ const live = {
   listActivity: async () => {
     try { const l = unlist(await http('GET', '/farms/' + (await farmId()) + '/activity')).map(actOf); if (l.length) return l } catch (e) { if (e.network) throw e }
     return [
-      ...udb('logs', []).slice(-8).reverse().map((l) => ({ id: l.uuid, who: '📝', text: `Daily log saved: ${l.eggsGood + l.eggsCracked} eggs, ${l.mortality} mortality`, icons: ['🥚'] })),
+      ...udb('logs', []).slice(-8).reverse().map((l) => ({ id: l.uuid, who: '📝', text: `Daily log: ${l.eggsGood + l.eggsCracked} eggs, ${l.feedKg || 0}kg feed, ${l.waterL || 0}L water${l.note ? ` — "${l.note}"` : ''}`, icons: ['🥚'] })),
       ...udb('flocks', []).map((f) => ({ id: f.id, who: '🐔', text: 'Flock added: ' + f.name, icons: ['➕'] }))
     ]
   },
+
 
   // Finance & Feed
   listTransactions: async () => {
