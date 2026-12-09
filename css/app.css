@@ -32,3 +32,9 @@
   /* Back button: 44x44 px touch target with a visible border (accessibility) */
   .back{ @apply flex h-11 w-11 flex-none items-center justify-center rounded-full border-2 border-brand/50 bg-card text-2xl font-semibold leading-none text-brand hover:bg-mint focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand; }
 }
+@media (min-width: 768px) {
+  body > div.max-w-\[420px\] {
+    max-width: 900px;
+    max-height: 92dvh;
+  }
+}
